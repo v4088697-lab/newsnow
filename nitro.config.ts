@@ -5,7 +5,8 @@ import viteNitro from "vite-plugin-with-nitro"
 import { RollopGlob } from "./tools/rollup-glob"
 import { projectDir } from "./shared/dir"
 import { renderSeoPage } from "./tools/seo-pages"
-import { pageForPath } from "./shared/seo"
+import { pageForPath, siteOrigin } from "./shared/seo"
+import { informationLinks } from "./shared/site"
 
 const nitroOption: Parameters<typeof viteNitro>[0] = {
   experimental: {
@@ -24,12 +25,13 @@ const nitroOption: Parameters<typeof viteNitro>[0] = {
     },
   },
   virtual: {
+    "#newsnow-site": () => `export default ${JSON.stringify({ origin: siteOrigin(process.env.SITE_URL) })}`,
     "#newsnow-pages": async () => {
       const output = join(projectDir, "dist")
-      const paths = ["/", "/c/hottest", "/c/realtime", "/c/updated", "/c/focus", "/404"]
+      const paths = ["/", "/c/hottest", "/c/realtime", "/c/updated", "/c/focus", ...informationLinks.map(([path]) => path), "/404"]
       const pages = Object.fromEntries(await Promise.all(paths.map(async (path) => {
         const file = path === "/" ? "index.html" : path === "/404" ? "404.html" : `${path.slice(1)}/index.html`
-        const html = await readFile(join(output, file), "utf8").catch(async () => renderSeoPage(await readFile(join(projectDir, "index.html"), "utf8"), pageForPath(path)))
+        const html = await readFile(join(output, file), "utf8").catch(async () => renderSeoPage(await readFile(join(projectDir, "index.html"), "utf8"), pageForPath(path), siteOrigin(process.env.SITE_URL)))
         return [path, html]
       })))
       return `export default ${JSON.stringify(pages)}`

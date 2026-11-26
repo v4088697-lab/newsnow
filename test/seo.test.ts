@@ -21,22 +21,22 @@ describe("crawlable page documents", () => {
       expect($("main li a")).toHaveLength(pageSources(page).length)
       expect($("main li a").first().attr("href")).toMatch(/^https:\/\//)
       expect($("nav a[href='/c/updated']")).toHaveLength(1)
-      expect($("link[rel='canonical']")).toHaveLength(0)
+      expect($("link[rel='canonical']").attr("href")).toBe(`https://feedvoyage.com${canonicalPath(page)}`)
       expect($.html()).not.toContain("newsnow.busiyi.world")
       titles.add($("title").text())
     }
     expect(titles.size).toBe(publicPaths.length)
   })
 
-  it("only emits canonical URLs and structured data for a configured domain", () => {
+  it("emits canonical URLs and a linked entity graph for the public domain", () => {
     for (const page of ["home", "hottest", "updated", "realtime"] as const) {
       const $ = load(renderSeoPage(template, page, "https://example.test"))
       const canonical = `https://example.test${canonicalPath(page)}`
       expect($("link[rel='canonical']").attr("href")).toBe(canonical)
       expect($("meta[property='og:url']").attr("content")).toBe(canonical)
       const schema = JSON.parse($("script[type='application/ld+json']").text())
-      expect(schema["@type"]).toBe("CollectionPage")
-      expect(schema.url).toBe(canonical)
+      expect(schema["@graph"].find((node: { "@type": string }) => node["@type"] === "CollectionPage").url).toBe(canonical)
+      expect(schema["@graph"].some((node: { "@type": string }) => node["@type"] === "Organization")).toBe(true)
       expect(schema).not.toHaveProperty("aggregateRating")
       expect($("meta[property='og:image']").attr("content")).toBe("https://example.test/og-image.png")
     }
@@ -53,7 +53,7 @@ describe("crawlable page documents", () => {
   })
 
   it("rejects unsafe or local origins instead of inventing a public domain", () => {
-    expect(siteOrigin()).toBeUndefined()
+    expect(siteOrigin()).toBe("https://feedvoyage.com")
     expect(siteOrigin("https://example.test/")).toBe("https://example.test")
     for (const value of ["javascript:alert(1)", "https://user:pass@example.test/", "https://example.test/path", "http://localhost:4173", "https://example.test/?x=1"]) expect(() => siteOrigin(value)).toThrow()
   })
@@ -64,7 +64,7 @@ describe("crawlable page documents", () => {
       expect(copy.heading).toBeTruthy()
       expect(copy.description).toBeTruthy()
       if (code !== "en") expect(copy.heading).not.toBe(pageCopy.updated.heading)
-      expect(copy.title).toContain("NewsNow")
+      expect(copy.title).toContain("FeedVoyage")
     }
   })
 })

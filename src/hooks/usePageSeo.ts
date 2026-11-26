@@ -1,10 +1,11 @@
 import { useEffect } from "react"
 import { useLocation } from "@tanstack/react-router"
-import type { FixedColumnID } from "@shared/types"
-import { canonicalPath, localizedPageCopy, pageRobots } from "@shared/seo"
+import { canonicalPath, localizedPageCopy, pageRobots, pageSchema } from "@shared/seo"
+import type { SeoPage } from "@shared/seo"
+import { agentPaths, markdownPath } from "@shared/agent-content"
 import { useLocale } from "~/i18n"
 
-export function usePageSeo(column: FixedColumnID | "notFound") {
+export function usePageSeo(column: SeoPage) {
   const { pathname } = useLocation()
   const page = pathname === "/" ? "home" : column
   const { locale } = useLocale()
@@ -22,6 +23,7 @@ export function usePageSeo(column: FixedColumnID | "notFound") {
       document.querySelector("link[rel='canonical']")?.remove()
       document.querySelector("meta[property='og:url']")?.remove()
       document.querySelector("script[type='application/ld+json']")?.remove()
+      document.querySelector("link[type='text/markdown']")?.remove()
       return
     }
     const origin = document.documentElement.dataset.siteOrigin
@@ -31,13 +33,29 @@ export function usePageSeo(column: FixedColumnID | "notFound") {
       const url = `${origin}${canonicalPath(page)}`
       canonical.href = url
       if (!canonical.isConnected) document.head.append(canonical)
+      const path = page === "hottest" ? "/c/hottest" : canonicalPath(page)
+      if (agentPaths.includes(path)) {
+        const alternate = document.querySelector<HTMLLinkElement>("link[type='text/markdown']") ?? document.createElement("link")
+        alternate.rel = "alternate"
+        alternate.type = "text/markdown"
+        alternate.href = `${origin}${markdownPath(path)}`
+        if (!alternate.isConnected) document.head.append(alternate)
+      } else {
+        document.querySelector("link[type='text/markdown']")?.remove()
+      }
       const ogUrl = document.querySelector("meta[property='og:url']") ?? document.createElement("meta")
       ogUrl.setAttribute("property", "og:url")
       ogUrl.setAttribute("content", url)
       if (!ogUrl.isConnected) document.head.append(ogUrl)
       const schema = document.querySelector<HTMLScriptElement>("script[type='application/ld+json']") ?? document.createElement("script")
       schema.type = "application/ld+json"
-      schema.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "CollectionPage", "name": copy.title, "description": copy.description, url, "inLanguage": locale, "isPartOf": { "@type": "WebSite", "name": "NewsNow", "url": origin } })
+      const data = pageSchema(page, origin, locale)
+      const pageNode = data["@graph"].find(node => node["@id"] === `${url}#webpage`)
+      if (pageNode) {
+        pageNode.name = copy.title
+        pageNode.description = copy.description
+      }
+      schema.textContent = JSON.stringify(data)
       if (!schema.isConnected) document.head.append(schema)
     }
   }, [page, locale])

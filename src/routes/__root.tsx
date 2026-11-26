@@ -6,6 +6,7 @@ import { TanStackRouterDevtools } from "@tanstack/router-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import type { QueryClient } from "@tanstack/react-query"
 import { isMobile } from "react-device-detect"
+import { informationLinks, site } from "@shared/site"
 import { Header } from "~/components/header"
 import { GlobalOverlayScrollbar } from "~/components/common/overlay-scrollbar"
 import { Toast } from "~/components/common/toast"
@@ -93,6 +94,10 @@ function RootComponent() {
         >
           <Outlet />
         </main>
+        <footer className="site-footer">
+          <nav aria-label="Site information">{informationLinks.map(([href, label]) => <a key={href} href={href}>{t(label)}</a>)}</nav>
+          {site.email && <a href={`mailto:${site.email}`}>{site.email}</a>}
+        </footer>
       </GlobalOverlayScrollbar>
       <Toast />
       <DeferredSearch />

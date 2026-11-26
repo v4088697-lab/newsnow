@@ -17,6 +17,7 @@ export default defineConfig({
       "@shared": join(projectDir, "shared"),
       "#": join(projectDir, "server"),
       "virtual:pwa-register": join(projectDir, "test/fixtures/pwa-register.ts"),
+      "#newsnow-site": join(projectDir, "test/fixtures/agent-config.ts"),
     },
   },
   plugins: [

@@ -5,6 +5,7 @@ import { loadLocale, savedLocale } from "@shared/i18n"
 import { routeTree } from "./routeTree.gen"
 import "./utils/pwa"
 import { LocaleProvider } from "./i18n"
+import { registerBrowserTools } from "./utils/agent-tools"
 
 const queryClient = new QueryClient()
 
@@ -16,6 +17,12 @@ const router = createRouter({
 })
 
 const rootElement = document.getElementById("app")!
+const agentToolsReady = registerBrowserTools(document, navigator)
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    void agentToolsReady.then(cleanup => cleanup())
+  })
+}
 
 // The initial HTML contains a readable source directory before React starts.
 async function start() {

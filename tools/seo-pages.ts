@@ -3,14 +3,17 @@ import { join } from "node:path"
 import process from "node:process"
 import type { Plugin } from "vite"
 import { load } from "cheerio"
-import { canonicalPath, pageCopy, pageForPath, pageRobots, pageSources, publicPaths, siteOrigin } from "../shared/seo"
+import { canonicalPath, pageCopy, pageForPath, pageRobots, pageSchema, pageSources, publicPaths, siteOrigin } from "../shared/seo"
 import type { SeoPage } from "../shared/seo"
 import { sources } from "../shared/sources"
 import { translate } from "../shared/i18n"
+import { informationLinks, informationPages, site } from "../shared/site"
+import type { InformationPage } from "../shared/site"
+import { agentPaths, markdownPath, renderLlms, renderMarkdown, renderRobots, renderSitemap, serverCard } from "../shared/agent-content"
 
 const escape = (text: string) => text.replace(/[&<>"']/g, value => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[value]!)
 
-export function renderSeoPage(template: string, page: SeoPage, origin?: string) {
+export function renderSeoPage(template: string, page: SeoPage, origin = site.origin) {
   const $ = load(template)
   const copy = pageCopy[page]
   if (origin) $("html").attr("data-site-origin", origin)
@@ -26,14 +29,14 @@ export function renderSeoPage(template: string, page: SeoPage, origin?: string) 
   meta("og:description", copy.description, true)
   meta("twitter:title", copy.title)
   meta("twitter:description", copy.description)
-  $("link[rel='canonical'], meta[property='og:url'], meta[property='og:image'], meta[name='twitter:image'], script[type='application/ld+json']").remove()
+  $("link[rel='canonical'], link[rel='alternate'][type='text/markdown'], link[rel='describedby'][type='text/plain'], meta[property='og:url'], meta[property='og:image'], meta[name='twitter:image'], script[type='application/ld+json']").remove()
   if (origin && page !== "notFound") {
     const url = `${origin}${canonicalPath(page)}`
     $("head").append(`<link rel="canonical" href="${escape(url)}">`)
     meta("og:url", url, true)
     meta("og:image", `${origin}/og-image.png`, true)
     meta("twitter:image", `${origin}/og-image.png`)
-    const schema = { "@context": "https://schema.org", "@type": "CollectionPage", "name": copy.title, "description": copy.description, url, "isPartOf": { "@type": "WebSite", "name": "NewsNow", "url": origin } }
+    const schema = pageSchema(page, origin)
     $("head").append(`<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>`)
   }
   const nav = [["/c/hottest", "Trending"], ["/c/realtime", "Live"], ["/c/updated", "Updates"], ["/c/focus", "Following"]].map(([href, label]) => `<a href="${href}">${label}</a>`).join("")
@@ -41,7 +44,11 @@ export function renderSeoPage(template: string, page: SeoPage, origin?: string) 
     const source = sources[id]
     return `<li><a href="${escape(source.home ?? "/")}" rel="noopener noreferrer" target="_blank">${escape(source.name)}</a>${source.title ? `<span> — ${escape(translate("en", source.title))}</span>` : ""}</li>`
   }).join("")
-  $("#app").html(`<div class="static-page"><header><a href="/" class="static-brand">NewsNow</a><nav aria-label="News navigation">${nav}</nav></header><main id="main-content" tabindex="-1"><section class="page-intro"><h1>${escape(copy.heading)}</h1><p>${escape(copy.description)}</p></section>${directory ? `<section class="source-directory"><h2>Explore sources</h2><p>Open original sources below. Enable JavaScript for live headlines, recommendations, following and language switching.</p><ul>${directory}</ul></section>` : `<p><a href="/">Back to home</a></p>`}</main><footer>NewsNow · Headlines link to the original publisher. Some content may require a subscription.</footer></div>`)
+  const information = page in informationPages ? informationPages[page as InformationPage].sections.map(section => `<section class="information-section"><h2>${escape(section.heading)}</h2><p>${escape(section.text)}</p></section>`).join("") : ""
+  const contact = page === "contact" ? site.email ? `<p><a href="mailto:${escape(site.email)}">${escape(site.email)}</a></p>` : "<p>Email support is not currently available. For corrections to an article, contact the original publisher through its website.</p>" : ""
+  const footer = informationLinks.map(([href, label]) => `<a href="${href}">${label}</a>`).join("")
+  if (agentPaths.includes(page === "hottest" ? "/c/hottest" : canonicalPath(page))) $("head").append(`<link rel="alternate" type="text/markdown" href="${escape(origin + markdownPath(page === "hottest" ? "/c/hottest" : canonicalPath(page)))}"><link rel="describedby" type="text/plain" href="${escape(origin)}/llms.txt">`)
+  $("#app").html(`<div class="static-page"><header><a href="/" class="static-brand">NewsNow</a><nav aria-label="News navigation">${nav}</nav></header><main id="main-content" tabindex="-1"><section class="page-intro"><h1>${escape(copy.heading)}</h1><p>${escape(copy.description)}</p></section>${information}${contact}${directory ? `<section class="source-directory"><h2>Explore sources</h2><p>Open original sources below. Enable JavaScript for live headlines, recommendations, following and language switching.</p><ul>${directory}</ul></section>` : information ? "" : `<p><a href="/">Back to home</a></p>`}</main><footer class="site-footer"><nav aria-label="Site information">${footer}</nav>${site.email ? `<a href="mailto:${escape(site.email)}">${escape(site.email)}</a>` : ""}</footer></div>`)
   return $.html()
 }
 
@@ -57,17 +64,24 @@ export function seoPages(): Plugin {
       async handler() {
         const template = await readFile(join(outDir, "index.html"), "utf8")
         const origin = siteOrigin(process.env.SITE_URL)
-        for (const path of [...publicPaths, "/c/focus", "/404"]) {
+        for (const path of [...publicPaths, ...informationLinks.map(([path]) => path), "/c/focus", "/404"]) {
           const page = path === "/404" ? "notFound" : pageForPath(path)
           const file = path === "/" ? "index.html" : path === "/404" ? "404.html" : `${path.slice(1)}/index.html`
           await mkdir(join(outDir, file, ".."), { recursive: true })
           await writeFile(join(outDir, file), renderSeoPage(template, page, origin))
         }
-        const robots = `User-agent: *\nAllow: /\nDisallow: /api/\n${origin ? `Sitemap: ${origin}/sitemap.xml\n` : ""}`
-        await writeFile(join(outDir, "robots.txt"), robots)
-        if (origin) {
-          const paths = publicPaths.filter(path => path !== "/c/hottest")
-          await writeFile(join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${escape(origin + path)}</loc></url>`).join("")}</urlset>`)
+        await writeFile(join(outDir, "robots.txt"), renderRobots(origin))
+        await writeFile(join(outDir, "sitemap.xml"), renderSitemap(origin))
+        await writeFile(join(outDir, "llms.txt"), renderLlms(origin))
+        for (const path of agentPaths) {
+          const file = join(outDir, markdownPath(path).slice(1))
+          await mkdir(join(file, ".."), { recursive: true })
+          await writeFile(file, renderMarkdown(path, origin))
+        }
+        for (const path of [".well-known/mcp/server-card.json", ".well-known/mcp.json"]) {
+          const file = join(outDir, path)
+          await mkdir(join(file, ".."), { recursive: true })
+          await writeFile(file, `${JSON.stringify(serverCard(origin), null, 2)}\n`)
         }
       },
     },
