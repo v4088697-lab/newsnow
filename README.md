@@ -36,6 +36,11 @@ You can change the `BASE_URL` to your own domain.
 
 ## Deployment
 
+Use **Node.js 24** and the declared **pnpm 11.28.1** version. Commit and deploy
+`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` and `patches/` together;
+the workspace file contains the security overrides and build approvals.
+Install with `pnpm install --frozen-lockfile`, then run `pnpm run build`.
+
 ### Basic Deployment
 
 For deployments without login and caching:

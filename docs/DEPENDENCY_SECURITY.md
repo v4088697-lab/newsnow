@@ -1,4 +1,64 @@
-# Dependency security updates — latest check 2026-11-05
+# Dependency security updates — latest check 2026-11-28
+
+## 2026-11-28: Vue Shared, pnpm, Seroval, Forge and XML parser
+
+The five findings in the latest screenshot are addressed with the following
+exact versions. Earlier security overrides and all four compatibility patches
+are preserved.
+
+| Package | Previous version | Locked version | Upstream reference |
+| --- | --- | --- | --- |
+| @vue/shared | 3.5.13 | 3.5.46 | [GHSA-4vq7-jqv7-j374](https://github.com/vuejs/core/security/advisories/GHSA-4vq7-jqv7-j374) |
+| pnpm | 10.34.5 dependency / 10.30.3 declared CLI | 11.28.1 for both | [GHSA-8phr-vrxr-cgqc](https://github.com/pnpm/pnpm/security/advisories/GHSA-8phr-vrxr-cgqc) |
+| seroval | 1.6.11 | 1.8.2 | [GHSA-6q9x-xgwm-cfpg](https://github.com/lxsmnsyc/seroval/security/advisories/GHSA-6q9x-xgwm-cfpg) |
+| node-forge | 1.4.3 | 1.4.4 | [GHSA-w73w-hhm4-q25p](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w73w-hhm4-q25p) |
+| fast-xml-parser | 5.11.1 | 5.12.1 | [CVE-2026-126066 / GHSA-474x-hrwr-fgx4](https://github.com/NaturalIntelligence/fast-xml-parser/security/advisories/GHSA-474x-hrwr-fgx4) |
+
+The XML fix first shipped in 5.12.0; 5.12.1 is the current patch release used
+here. The Vue dependency belongs to the ESLint Vue compiler toolchain, not the
+React application. Seroval is used by TanStack Router; Forge comes through
+Nitro/listhen. The pnpm dependency and the declared package-manager version
+both needed updating to avoid retaining the vulnerable installer.
+
+### pnpm 11 migration
+
+pnpm 11 no longer reads the `pnpm` field in `package.json`. All overrides,
+patchedDependencies and the previously allowed dependency build scripts now
+live in `pnpm-workspace.yaml`; `allowBuilds` replaces `onlyBuiltDependencies`.
+The previous Yarn-style `resolutions` are merged into the same override map.
+No advisory is suppressed, and release-age or package trust protections are
+not disabled. The existing patch contents and hashes are unchanged.
+
+The manager rewrites peer-dependency references and deduplicates an optional
+Babel 8 tree to the Babel 7 version already required by the existing override.
+Other resolved package changes are the five targets and the XML parser's
+updated transitive dependencies. The pnpm CLI and dependency are pinned to
+11.28.1, rather than upgrading to an unrelated newer major version.
+
+pnpm 11.28.1 requires Node.js >=22.13. This project declares that minimum and
+uses Node.js 24 for validation. The Docker build and runtime images now use
+Node.js 24; Docker installation also uses the frozen lockfile. These Dockerfile
+changes do not mean a Docker image has been built or published in this session.
+
+A frozen-lockfile installation succeeds using pnpm 11.28.1. All **283 tests**
+pass, including regressions for inherited Vue attribute names, rejected RSA
+private-key versions through ASN.1/PEM, Error/AggregateError deserialization
+without generated call stacks, structured-data round trips, and bounded XML
+stop-node parsing. The normal RSS/Atom feed tests also pass.
+
+Type checks, lint, the Node production build and the expanded SEO/agent HTTP
+checks pass. The running CNN API returns HTTP 200 with 30 items. No site UI,
+source definitions, account behavior or agent capabilities were changed.
+
+The complete and production-dependency audits both currently report **0
+advisories**. Some newly published vendor advisories are not yet returned by
+the registry audit endpoint; the exact versions were also checked against
+each vendor's advisory. Audit counts are dated results, not a guarantee that
+all application or future vulnerabilities are absent. The previous deepmerge
+entry is not present in the current audit and has not been hidden by a filter.
+
+Hostinger must deploy the new workspace configuration, lockfile and patches
+together using Node.js 24 and pnpm 11.28.1, then rerun its security scan.
 
 ## 2026-11-05: node-forge, minimatch and glob screenshots
 
@@ -139,9 +199,10 @@ before adding configuration containing such values.
 
 ## Validation
 
-Use the declared package manager, **pnpm 10.30.3**, and Node.js 24. The global
-pnpm 11 CLI ignores this project's `package.json` pnpm settings; do not use it
-to regenerate the lockfile or bypass the existing security overrides.
+Use the declared package manager, **pnpm 11.28.1**, and Node.js 24. The security
+overrides and patches now live in `pnpm-workspace.yaml`, where pnpm 11 reads
+them. Do not use the historical pnpm 10 setup to regenerate the migrated
+lockfile or omit the workspace file during deployment.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -162,7 +223,7 @@ build also passed `pnpm check:seo`, and the CNN API returned HTTP 200 with
 CNN API after the adapter patch. Audits are a dated dependency check, not a guarantee against all
 application or future vulnerabilities.
 
-## Remaining build dependency advisories
+## Historical remaining build dependency advisory — 2026-11-05
 
 At the 2026-11-05 check, one low-severity advisory remains visible in the full
 audit. It is not suppressed or treated as fixed:

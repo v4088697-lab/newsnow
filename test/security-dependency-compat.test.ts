@@ -10,9 +10,16 @@ const eslintRequire = createRequire(projectRequire.resolve("eslint"))
 const workboxRequire = createRequire(projectRequire.resolve("workbox-build"))
 const nitroRequire = createRequire(projectRequire.resolve("nitropack/package.json"))
 const listhenRequire = createRequire(nitroRequire.resolve("listhen"))
+const eslintConfigRequire = createRequire(projectRequire.resolve("@ourongxing/eslint-config"))
+const vueCompilerRequire = createRequire(eslintConfigRequire.resolve("@vue/compiler-sfc"))
+const routerRequire = createRequire(projectRequire.resolve("@tanstack/react-router"))
+const routerCoreRequire = createRequire(routerRequire.resolve("@tanstack/router-core"))
 const minimatch = eslintRequire("minimatch")
 const glob = workboxRequire("glob")
 const forge = listhenRequire("node-forge")
+const vueShared = vueCompilerRequire("@vue/shared")
+const seroval = routerCoreRequire("seroval")
+const { XMLParser } = projectRequire("fast-xml-parser")
 
 describe("patched security dependencies used by existing build tools", () => {
   let fixture: string
@@ -86,5 +93,57 @@ describe("patched security dependencies used by existing build tools", () => {
     const signature = keys.privateKey.sign(digest)
     expect(keys.publicKey.verify(digest.digest().bytes(), signature)).toBe(true)
     expect(forge.pki.publicKeyFromPem(forge.pki.publicKeyToPem(keys.publicKey)).n.equals(keys.publicKey.n)).toBe(true)
+  })
+
+  it("rejects unsupported RSA private-key versions in ASN.1 and PEM", () => {
+    const key = forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 }).privateKey
+    const encoded = forge.pki.privateKeyToAsn1(key)
+    encoded.value[0].value = "\x01"
+    expect(() => forge.pki.privateKeyFromAsn1(encoded)).toThrow(/two-prime/)
+    const pem = forge.pem.encode({ type: "RSA PRIVATE KEY", body: forge.asn1.toDer(encoded).getBytes() })
+    expect(() => forge.pki.privateKeyFromPem(pem)).toThrow(/two-prime/)
+  })
+
+  it("does not poison Vue's SSR attribute checks with inherited object names", () => {
+    expect(vueShared.isSSRSafeAttrName("hasOwnProperty")).toBe(true)
+    expect(vueShared.isSSRSafeAttrName("title")).toBe(true)
+    expect(vueShared.isSSRSafeAttrName("__proto__")).toBe(true)
+    expect(vueShared.isSSRSafeAttrName("data-source")).toBe(true)
+    expect(vueShared.isSSRSafeAttrName("bad name")).toBe(false)
+    expect(vueShared.camelize("feed-voyage")).toBe("feedVoyage")
+    expect(vueShared.hyphenate("feedVoyage")).toBe("feed-voyage")
+  })
+
+  it("deserializes errors without generating call stacks and preserves structured data", () => {
+    const item = new TypeError("source unavailable")
+    delete item.stack
+    const aggregate = new AggregateError([item], "feed errors")
+    delete aggregate.stack
+    const original = { errors: aggregate, labels: new Map([["source", "cnn"]]), date: new Date("2026-11-28T00:00:00Z") } as Record<string, any>
+    original.self = original
+    const previousLimit = Error.stackTraceLimit
+    const results = [seroval.fromJSON(seroval.toJSON(original)), seroval.fromCrossJSON(seroval.toCrossJSON(original), { refs: new Map() })]
+    for (const result of results) {
+      expect(result.self).toBe(result)
+      expect(result.errors).toBeInstanceOf(AggregateError)
+      expect(result.errors.errors[0]).toBeInstanceOf(TypeError)
+      expect(result.errors.errors[0].message).toBe("source unavailable")
+      expect(result.errors.stack).not.toMatch(/\n\s+at /)
+      expect(result.errors.errors[0].stack).not.toMatch(/\n\s+at /)
+      expect(result.labels.get("source")).toBe("cnn")
+      expect(result.date.toISOString()).toBe("2026-11-28T00:00:00.000Z")
+    }
+    expect(Error.stackTraceLimit).toBe(previousLimit)
+  })
+
+  it("bounds malformed XML stop-node scans and preserves valid stop-node content", () => {
+    const output = execFileSync(process.execPath, [
+      "--max-old-space-size=128",
+      "-e",
+      "const {XMLParser}=require(process.argv[1]);const p=new XMLParser({stopNodes:['stop']});let rejected=false;try{p.parse('<stop>'+'<a '.repeat(100000))}catch{rejected=true}if(!rejected)throw Error('Malformed XML accepted');process.stdout.write('bounded')",
+      projectRequire.resolve("fast-xml-parser"),
+    ], { timeout: 4000, encoding: "utf8" })
+    expect(output).toBe("bounded")
+    expect(new XMLParser({ stopNodes: ["stop"] }).parse("<stop><b>source</b></stop>")).toEqual({ stop: "<b>source</b>" })
   })
 })
