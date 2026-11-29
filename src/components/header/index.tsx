@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { useIsFetching } from "@tanstack/react-query"
 import type { SourceID } from "@shared/types"
 import { NavBar } from "../navbar"
@@ -50,6 +50,7 @@ function Refresh() {
 }
 
 export function Header() {
+  const { pathname } = useLocation()
   const { ok: showGoToTop } = useAtomValue(goToTopAtom)
   return (
     <>
@@ -64,13 +65,13 @@ export function Header() {
         </Link>
       </div>
       <div className="masthead-nav justify-self-center">
-        <div className="hidden lg:(inline-block)">
+        <div className="hidden xl:(inline-block)">
           <NavBar />
         </div>
       </div>
       <div className="masthead-actions justify-self-end flex items-center">
         <GoTop />
-        <Refresh />
+        {(pathname === "/" || pathname.startsWith("/c/")) && <Refresh />}
         <LanguageSwitcher />
         <PageActions />
       </div>

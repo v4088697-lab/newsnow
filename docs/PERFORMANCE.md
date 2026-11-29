@@ -1,6 +1,6 @@
 # Loading performance and recommendation updates
 
-## Local production measurements
+## Earlier local production measurements (before 2026-11-29)
 
 Lighthouse was run against `/c/updated` on the production Node build, using
 Chrome headless and Lighthouse's default simulated mobile throttling, with a
@@ -85,3 +85,13 @@ entry (`dist/output/server/index.mjs`) and public directory
 (`dist/output/public`). Once that deployment completes, repeat PageSpeed on
 the public URL for mobile and desktop. Local measurements do not confirm
 that a Hostinger deployment has taken place.
+
+## Editorial loading changes (2026-11-29)
+
+The reader and article routes now load independently with dynamic imports. Feed synchronization/reload hooks mount with the reader instead of every information page. Browse sources remains on demand. The fifteen article bodies are emitted as server-readable HTML and page-specific JSON/Markdown; the shared browser catalog holds only route metadata. No font service, image library, animation package, advertising SDK or analytics SDK was introduced. The FAQ controls are native HTML and need no component library.
+
+The mobile article-height rule now applies only to `.news-card`, preventing long editorial articles from being constrained to a news-card height. Layout checks at 320px and 390px found no horizontal overflow; a sample article had equal client and scroll heights, with its final section and FAQ reachable. Content pages keep local system fonts, and the small article listing deliberately avoids offscreen rendering suppression. Existing news-card deferral, source-specific caching and source refresh behavior are retained.
+
+The earlier Lighthouse scores above have not been remeasured for this editorial release and must not be presented as current or public-domain results. Repeat mobile/desktop PageSpeed after Hostinger deploys the new commit.
+
+The final local production HTTP check transferred the main entry in 139,981 bytes with Brotli. This is the entry script, not the complete page transfer. The reader chunk is about 47 KB uncompressed and the article rendering component about 2.5 KB uncompressed; they load on their respective routes. The 15 article bodies contain 6,974 words across section headings, paragraphs and lists (444–502 per article, before FAQs); a build inspection found the sample article body absent from all client JavaScript files. No new Lighthouse score is claimed.

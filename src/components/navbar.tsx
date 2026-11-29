@@ -1,10 +1,11 @@
 import { fixedColumnIds, metadata } from "@shared/metadata"
-import { Link } from "@tanstack/react-router"
-import { currentColumnIDAtom } from "~/atoms"
+import { Link, useLocation } from "@tanstack/react-router"
 import { useLocale } from "~/i18n"
+import { currentColumnIDAtom } from "~/atoms"
 
 export function NavBar() {
   const { locale, t } = useLocale()
+  const { pathname } = useLocation()
   const currentId = useAtomValue(currentColumnIDAtom)
   const { toggle } = useSearchBar()
   return (
@@ -33,12 +34,13 @@ export function NavBar() {
           params={{ column: columnId }}
           className={$(
             "px-2 hover:(bg-primary/10 rounded-md) cursor-pointer transition-all",
-            currentId === columnId ? "color-primary font-bold" : "op-70 dark:op-90",
+            pathname === `/c/${columnId}` || (pathname === "/" && columnId === currentId) ? "color-primary font-bold" : "op-70 dark:op-90",
           )}
         >
           {t(metadata[columnId].name)}
         </Link>
       ))}
+      {[["/guides", "Guides"], ["/blog", "Blog"]].map(([href, label]) => <a key={href} href={href} aria-current={pathname === href || (href === "/blog" && pathname.startsWith("/blog/")) ? "page" : undefined} className="px-2 hover:bg-primary/10 rounded-md">{t(label)}</a>)}
     </nav>
   )
 }

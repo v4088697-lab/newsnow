@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as InfoRouteImport } from './routes/$info'
+import { Route as BlogSplatRouteImport } from './routes/blog.$'
 import { Route as CColumnRouteImport } from './routes/c.$column'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const InfoRoute = InfoRouteImport.update({
   path: '/$info',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogSplatRoute = BlogSplatRouteImport.update({
+  id: '/blog/$',
+  path: '/blog/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CColumnRoute = CColumnRouteImport.update({
   id: '/c/$column',
   path: '/c/$column',
@@ -32,30 +38,34 @@ const CColumnRoute = CColumnRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$info': typeof InfoRoute
+  '/blog/$': typeof BlogSplatRoute
   '/c/$column': typeof CColumnRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$info': typeof InfoRoute
+  '/blog/$': typeof BlogSplatRoute
   '/c/$column': typeof CColumnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$info': typeof InfoRoute
+  '/blog/$': typeof BlogSplatRoute
   '/c/$column': typeof CColumnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$info' | '/c/$column'
+  fullPaths: '/' | '/$info' | '/blog/$' | '/c/$column'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$info' | '/c/$column'
-  id: '__root__' | '/' | '/$info' | '/c/$column'
+  to: '/' | '/$info' | '/blog/$' | '/c/$column'
+  id: '__root__' | '/' | '/$info' | '/blog/$' | '/c/$column'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   InfoRoute: typeof InfoRoute
+  BlogSplatRoute: typeof BlogSplatRoute
   CColumnRoute: typeof CColumnRoute
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InfoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/$': {
+      id: '/blog/$'
+      path: '/blog/$'
+      fullPath: '/blog/$'
+      preLoaderRoute: typeof BlogSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$column': {
       id: '/c/$column'
       path: '/c/$column'
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   InfoRoute: InfoRoute,
+  BlogSplatRoute: BlogSplatRoute,
   CColumnRoute: CColumnRoute,
 }
 export const routeTree = rootRouteImport

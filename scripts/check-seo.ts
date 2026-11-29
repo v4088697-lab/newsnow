@@ -7,7 +7,7 @@ import { agentPaths, markdownPath, renderMarkdown } from "../shared/agent-conten
 
 // Run against a started production preview, not Vite's development fallback.
 const base = process.argv[2] ?? "http://127.0.0.1:4173"
-for (const path of [...publicPaths, ...informationLinks.map(([path]) => path), "/c/focus", "/newsnow-seo-missing-page", "/c/invalid-column"]) {
+for (const path of [...new Set([...publicPaths, ...indexablePaths]), "/c/focus", "/newsnow-seo-missing-page", "/c/invalid-column"]) {
   const response = await fetch(new URL(path, base))
   const page = pageForPath(path)
   const $ = load(await response.text())

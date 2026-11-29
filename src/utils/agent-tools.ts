@@ -1,5 +1,6 @@
-import { agentTools, executeAgentTool } from "@shared/agent-content"
+import { agentTools, markdownPath, sourceDirectory, validateAgentInput } from "@shared/agent-catalog"
 import { site } from "@shared/site"
+import { pageForPath, pageSchema } from "@shared/seo"
 
 interface BrowserTool {
   name: string
@@ -34,7 +35,14 @@ export async function registerBrowserTools(doc: Document, nav: Navigator) {
         description: tool.description,
         inputSchema: tool.inputSchema,
         annotations: { readOnlyHint: true, untrustedContentHint: false },
-        execute: async input => JSON.stringify(executeAgentTool(tool.name, input, doc.documentElement.dataset.siteOrigin || site.origin)),
+        execute: async (args) => {
+          const input = validateAgentInput(tool.name, args)
+          if (tool.name === "list_sources") return JSON.stringify({ sources: sourceDirectory(input.query as string | undefined, input.limit as number | undefined), note: "Source directory only; not live headlines or global rankings." })
+          const path = input.path as string
+          const response = await fetch(new URL(markdownPath(path), doc.location?.origin || site.origin), { credentials: "omit", signal: AbortSignal.timeout(15000) })
+          if (!response.ok || !response.headers.get("content-type")?.includes("text/markdown")) throw new Error("Public Markdown document is unavailable")
+          return JSON.stringify({ path, markdown: await response.text(), schema: pageSchema(pageForPath(path), doc.documentElement.dataset.siteOrigin || site.origin) })
+        },
       }, { signal: controller.signal })
       registered.push(name)
     }

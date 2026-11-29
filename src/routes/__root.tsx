@@ -8,6 +8,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { isMobile } from "react-device-detect"
 import { informationLinks, site } from "@shared/site"
 import { Header } from "~/components/header"
+import { NavBar } from "~/components/navbar"
 import { GlobalOverlayScrollbar } from "~/components/common/overlay-scrollbar"
 import { Toast } from "~/components/common/toast"
 import { useLocale } from "~/i18n"
@@ -55,8 +56,6 @@ function NotFoundComponent() {
 
 function RootComponent() {
   const { t } = useLocale()
-  useOnReload()
-  useSync()
   usePWA()
   return (
     <>
@@ -92,6 +91,7 @@ function RootComponent() {
             "lg:(min-h-[calc(100vh-194px)])",
           ])}
         >
+          <div className="flex justify-center xl:hidden mb-6"><NavBar /></div>
           <Outlet />
         </main>
         <footer className="site-footer">

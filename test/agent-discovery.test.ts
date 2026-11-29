@@ -28,7 +28,7 @@ describe("agent discovery and entity signals", () => {
       const graph = JSON.parse($("script[type='application/ld+json']").text())["@graph"]
       expect(graph.find((node: any) => node["@type"] === "Organization")).toMatchObject({ name: "FeedVoyage", url: `${site.origin}/` })
       expect(graph.find((node: any) => node["@type"] === "WebSite").sameAs).toContain(site.repository)
-      expect(graph.some((node: any) => ["CollectionPage", "AboutPage", "ContactPage", "WebPage"].includes(node["@type"]))).toBe(true)
+      expect(graph.some((node: any) => ["CollectionPage", "AboutPage", "ContactPage", "WebPage", "Blog", "BlogPosting", "FAQPage"].includes(node["@type"]))).toBe(true)
       expect($.html()).not.toContain("mailto:orongxing@gmail.com")
       expect($("link[type='text/markdown']")).toHaveLength(1)
     }

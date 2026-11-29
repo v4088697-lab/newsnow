@@ -1,58 +1,33 @@
 import { canonicalPath, indexablePaths, pageCopy, pageForPath, pageSchema, pageSources } from "./seo"
-import { informationPages, site } from "./site"
-import type { InformationPage } from "./site"
+import { informationLinks, site } from "./site"
 import { sources } from "./sources"
-import { translate } from "./i18n"
+import { articleCatalog } from "./content-catalog"
+import { getPageDocument } from "./documents"
+import { agentCapabilities, agentInstructions, agentPaths, agentServerInfo, agentTools, markdownPath, protocolVersion, sourceDirectory, validateAgentInput } from "./agent-catalog"
 
-export const agentPaths = [...indexablePaths, "/c/hottest"]
-export const protocolVersion = "2025-11-25"
-export const agentServerInfo = { name: "com.feedvoyage/reader", title: "FeedVoyage Reader", version: "1.0.0" }
-export const agentCapabilities = { tools: {}, resources: {} }
-export const agentInstructions = "Read-only access to FeedVoyage's public page documents and source directory. Source links are not platform rankings or a live headline snapshot. Follow original publishers' policies. No account data or write operations."
-
-export const agentTools = [
-  {
-    name: "list_sources",
-    description: "Find FeedVoyage sources by name, topic or source ID; returns official source links and recommendation scope, not live headlines.",
-    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 120 }, limit: { type: "integer", minimum: 1, maximum: 100, default: 30 } }, additionalProperties: false },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  },
-  {
-    name: "read_page",
-    description: "Read a public FeedVoyage page as Markdown, including its source directory or site information. Does not read account or following data.",
-    inputSchema: { type: "object", properties: { path: { type: "string", enum: agentPaths } }, required: ["path"], additionalProperties: false },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  },
-] as const
-
-const markdownText = (value: string) => value.replace(/[\\`*_[\]<>]/g, "\\$&").replace(/[\r\n]+/g, " ")
-
-export function sourceDirectory(query = "", limit = 30) {
-  const search = query.toLocaleLowerCase("en")
-  return Object.entries(sources)
-    .filter(([id, source]) => !source.redirect && !source.disable && /^https?:\/\//.test(source.home ?? "") && `${id} ${source.name} ${source.title ?? ""} ${source.desc ?? ""}`.toLocaleLowerCase("en").includes(search))
-    .slice(0, limit)
-    .map(([id, source]) => ({ id, name: source.name, url: source.home, scope: source.title ? translate("en", source.title) : "", description: source.desc ?? "" }))
-}
+export { agentPaths, agentTools, agentServerInfo, agentCapabilities, agentInstructions, protocolVersion, markdownPath, sourceDirectory } from "./agent-catalog"
 
 export function renderMarkdown(path: string, origin = site.origin) {
   const page = pageForPath(path)
   const copy = pageCopy[page]
-  const lines = [`# ${copy.heading}`, "", copy.description, "", `Canonical: ${origin}${canonicalPath(page)}`, ""]
-  if (page in informationPages) {
-    for (const section of informationPages[page as InformationPage].sections) lines.push(`## ${section.heading}`, "", section.text, "")
-    if (page === "contact") {
-      lines.push(site.email ? `Email: [${site.email}](mailto:${site.email})` : "Email support is not currently available. For corrections to an article, contact the original publisher through its website.", "")
-    }
-  } else {
-    lines.push("## Explore sources", "", "This is a source directory, not a live headline feed. Open the original publisher for content, dates, rights and access conditions. Recommendation scope differs by source.", "")
-    for (const id of pageSources(page)) {
-      const source = sources[id]
-      lines.push(`- [${markdownText(source.name)}](${source.home})${source.title ? ` — ${markdownText(translate("en", source.title))}` : ""}`)
-    }
-    lines.push("")
+  const document = getPageDocument(page)
+  const lines = [`# ${copy.heading}`, "", copy.description, "", `Canonical: ${origin}${canonicalPath(page)}`, `Updated: ${document.updated}`, ""]
+  if (document.note) lines.push(document.note, "")
+  for (const section of document.sections) {
+    lines.push(`## ${section.heading}`, "", ...section.paragraphs.flatMap(text => [text, ""]))
+    if (section.items) lines.push(...section.items.map((text, i) => (section.ordered ? `${i + 1}. ` : "- ") + text), "")
+    for (const link of section.links ?? []) lines.push(`- [${link.label}](${link.href.startsWith("/") ? origin : ""}${link.href})`)
   }
-  lines.push("## Site information", "", ...Object.keys(informationPages).map(key => `- [${informationPages[key as InformationPage].heading}](${origin}/${key})`), `- [Agent guide](${origin}/llms.txt)`, "")
+  if (document.cards) {
+    lines.push("## Articles", "", ...document.cards.map(slug => `- [${articleCatalog[slug].title}](${origin}/blog/${slug}): ${articleCatalog[slug].description}`), "")
+  }
+  if (pageSources(page).length) {
+    lines.push("## Explore sources", "", "Source directory only; not a live headline snapshot.", "", ...pageSources(page).map(id => `- [${sources[id].name}](${sources[id].home})`), "")
+  }
+  lines.push("## Frequently asked questions", "")
+  for (const item of document.faq) lines.push(`### ${item.question}`, "", item.answer, "")
+  if (document.related?.length) lines.push("## Keep exploring", "", ...document.related.map(link => `- [${link.label}](${origin}${link.href})`), "")
+  lines.push("## Site information", "", ...informationLinks.map(([href, label]) => `- [${label}](${origin}${href})`), "")
   return lines.join("\n")
 }
 
@@ -69,10 +44,6 @@ export function renderSitemap(origin = site.origin) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${indexablePaths.map(path => `<url><loc>${escapeXml(origin + path)}</loc></url>`).join("")}</urlset>\n`
 }
 
-export function markdownPath(path: string) {
-  return path === "/" ? "/index.md" : `${path}.md`
-}
-
 export function discoveryLinks(path: string, origin = site.origin) {
   return `<${origin}/llms.txt>; rel="describedby"; type="text/plain", <${origin}${markdownPath(path)}>; rel="alternate"; type="text/markdown", <${origin}/sitemap.xml>; rel="sitemap"; type="application/xml", <${origin}/.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"`
 }
@@ -86,17 +57,9 @@ export function agentResources(origin = site.origin) {
 }
 
 export function executeAgentTool(name: string, args: unknown, origin = site.origin) {
-  if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Arguments must be an object")
-  const input = args as Record<string, unknown>
-  if (name === "list_sources") {
-    if (Object.keys(input).some(key => !["query", "limit"].includes(key))) throw new Error("Unknown argument")
-    if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 120)) throw new Error("query must be a string of at most 120 characters")
-    if (input.limit !== undefined && (typeof input.limit !== "number" || !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100)) throw new Error("limit must be an integer from 1 to 100")
-    return { sources: sourceDirectory(input.query as string | undefined, input.limit as number | undefined), note: "Source directory only; not live headlines or global rankings." }
-  }
-  if (name === "read_page") {
-    if (Object.keys(input).some(key => key !== "path") || typeof input.path !== "string" || !agentPaths.includes(input.path)) throw new Error("path must be a listed public page")
-    return { path: input.path, markdown: renderMarkdown(input.path, origin), schema: pageSchema(pageForPath(input.path), origin) }
-  }
-  throw new Error("Unknown tool")
+  const input = validateAgentInput(name, args)
+  if (name === "list_sources") return { sources: sourceDirectory(input.query as string | undefined, input.limit as number | undefined), note: "Source directory only; not live headlines or global rankings." }
+  const path = input.path as string
+  const page = pageForPath(path)
+  return { path, markdown: renderMarkdown(path, origin), schema: pageSchema(page, origin, "en", getPageDocument(page)) }
 }

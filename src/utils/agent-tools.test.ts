@@ -1,3 +1,4 @@
+import { site } from "@shared/site"
 import { describe, expect, it, vi } from "vitest"
 import { registerBrowserTools } from "./agent-tools"
 
@@ -35,5 +36,27 @@ describe("browser agent tools", () => {
     expect(legacy).toHaveBeenCalledTimes(2)
     const unavailable = vi.fn().mockRejectedValue(new Error("Origin trial unavailable"))
     await expect(registerBrowserTools(doc({ registerTool: unavailable }), nav())).resolves.toBeTypeOf("function")
+  })
+})
+
+describe("public browser agent tools", () => {
+  it("lets the browser tool read article Markdown without bundling the article library", async () => {
+    const registered: Record<string, any> = {}
+    const fetcher = vi.fn().mockResolvedValue(new Response("# An article\n\nPublic text.", { headers: { "content-type": "text/markdown; charset=utf-8" } }))
+    vi.stubGlobal("fetch", fetcher)
+    try {
+      const doc = { location: { origin: "https://reader.test" }, documentElement: { dataset: { siteOrigin: site.origin } }, modelContext: { registerTool: (tool: any) => {
+        registered[tool.name] = tool
+      } } } as unknown as Document
+      const cleanup = await registerBrowserTools(doc, {} as Navigator)
+      const result = JSON.parse(await registered.feedvoyage_read_page.execute({ path: "/blog/your-first-reading-session" }))
+      expect(result.markdown).toContain("Public text.")
+      expect(fetcher.mock.calls[0][0].href).toBe("https://reader.test/blog/your-first-reading-session.md")
+      await expect(registered.feedvoyage_read_page.execute({ path: "/api/me/sync" })).rejects.toThrow()
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      cleanup()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

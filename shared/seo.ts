@@ -4,9 +4,12 @@ import type { FixedColumnID } from "./types"
 import { translate } from "./i18n"
 import type { Locale } from "./i18n"
 import { informationPages, site } from "./site"
+import { articleCatalog, blogCategories, editorialPages } from "./content-catalog"
+import type { ArticleSlug, PageDocument } from "./content-catalog"
 
 export const pageCopy = {
   ...informationPages,
+  ...editorialPages,
   home: {
     title: "News, Videos, Music & Game Recommendations | FeedVoyage",
     heading: "News and recommendations, in one place",
@@ -41,7 +44,7 @@ export const pageCopy = {
 export type SeoPage = keyof typeof pageCopy
 export function localizedPageCopy(page: SeoPage, locale: Locale) {
   const copy = pageCopy[page]
-  if (locale === "en" || page in informationPages) return copy
+  if (locale === "en" || isContentPage(page)) return copy
   const heading = translate(locale, copy.heading)
   const description = `${heading}. ${translate(locale, "Read news, explore videos, music and game guides, and follow original sources in one simple reader.")}`
   return { heading, description, title: `${heading} | FeedVoyage` }
@@ -52,6 +55,7 @@ export function pageForPath(pathname: string): SeoPage {
   const path = pathname.replace(/\/+$/, "") || "/"
   if (path === "/") return "home"
   if (Object.prototype.hasOwnProperty.call(informationPages, path.slice(1))) return path.slice(1) as SeoPage
+  if (Object.prototype.hasOwnProperty.call(editorialPages, path.slice(1))) return path.slice(1) as SeoPage
   const column = path.startsWith("/c/") ? path.slice(3) : ""
   return ["hottest", "realtime", "updated", "focus"].includes(column) ? column as FixedColumnID : "notFound"
 }
@@ -64,23 +68,36 @@ export function siteOrigin(value?: string) {
 }
 
 export function canonicalPath(page: SeoPage) {
-  if (page in informationPages) return `/${page}`
+  if (isContentPage(page)) return `/${page}`
   return page === "home" || page === "hottest" ? "/" : `/c/${page}`
 }
 
-export const indexablePaths = [...publicPaths.filter(path => path !== "/c/hottest"), ...Object.keys(informationPages).map(page => `/${page}`)]
+export const indexablePaths = [...publicPaths.filter(path => path !== "/c/hottest"), ...Object.keys(informationPages).map(page => `/${page}`), ...Object.keys(editorialPages).map(page => `/${page}`)]
 
-export function pageSchema(page: SeoPage, origin = site.origin, locale = "en") {
-  const contentLanguage = page in informationPages ? "en" : locale
+export function isContentPage(page: SeoPage) {
+  return page in informationPages || page in editorialPages
+}
+
+export function pageSchema(page: SeoPage, origin = site.origin, locale = "en", document?: PageDocument): { "@context": string, "@graph": Record<string, unknown>[] } {
+  const contentLanguage = isContentPage(page) ? "en" : locale
   const url = `${origin}${canonicalPath(page)}`
   const copy = pageCopy[page]
-  const type = page === "about" ? "AboutPage" : page === "contact" ? "ContactPage" : page in informationPages ? "WebPage" : "CollectionPage"
+  const article = page.startsWith("blog/") ? articleCatalog[page.slice(5) as ArticleSlug] : undefined
+  const type = article ? "BlogPosting" : page === "blog" ? "Blog" : page === "faq" ? "FAQPage" : page === "about" ? "AboutPage" : page === "contact" ? "ContactPage" : page in informationPages ? "WebPage" : "CollectionPage"
+  const questions = document?.faq.map(item => ({ "@type": "Question", "name": item.question, "acceptedAnswer": { "@type": "Answer", "text": item.answer } })) ?? []
+  const crumbs = [{ "@type": "ListItem", "position": 1, "name": "Home", "item": `${origin}/` }]
+  if (page.startsWith("blog/")) crumbs.push({ "@type": "ListItem", "position": 2, "name": "Blog", "item": `${origin}/blog` })
+  if (article) crumbs.push({ "@type": "ListItem", "position": 3, "name": blogCategories[article.category].name, "item": `${origin}/blog/category/${article.category}` })
+  if (page !== "home") crumbs.push({ "@type": "ListItem", "position": crumbs.length + 1, "name": copy.heading, "item": url })
   return {
     "@context": "https://schema.org",
     "@graph": [
       { "@type": "Organization", "@id": `${origin}/#organization`, "name": site.name, "url": `${origin}/`, "description": site.description, "logo": `${origin}/icon.svg`, ...(site.profiles.length ? { sameAs: site.profiles } : {}), ...(site.email ? { email: site.email, contactPoint: { "@type": "ContactPoint", "contactType": "customer support", "email": site.email, "url": `${origin}/contact` } } : {}) },
       { "@type": "WebSite", "@id": `${origin}/#website`, "url": `${origin}/`, "name": site.name, "description": site.description, "publisher": { "@id": `${origin}/#organization` }, "sameAs": [site.repository], "inLanguage": "en" },
-      { "@type": type, "@id": `${url}#webpage`, url, "name": copy.title, "description": copy.description, "inLanguage": contentLanguage, "isPartOf": { "@id": `${origin}/#website` }, "publisher": { "@id": `${origin}/#organization` }, ...(pageSources(page).length ? { mainEntity: { "@id": `${url}#sources` } } : {}) },
+      { "@type": type, "@id": `${url}#webpage`, url, "name": copy.title, "description": copy.description, "inLanguage": contentLanguage, "isPartOf": { "@id": `${origin}/#website` }, "publisher": { "@id": `${origin}/#organization` }, ...(article ? { headline: article.title, author: { "@id": `${origin}/#organization` }, datePublished: document?.updated, dateModified: document?.updated, articleSection: blogCategories[article.category].name, mainEntityOfPage: url } : {}), ...(pageSources(page).length ? { mainEntity: { "@id": `${url}#sources` } } : {}), ...(questions.length ? page === "faq" ? { mainEntity: questions } : { hasPart: { "@id": `${url}#faq` } } : {}), "breadcrumb": { "@id": `${url}#breadcrumbs` } },
+      { "@type": "BreadcrumbList", "@id": `${url}#breadcrumbs`, "itemListElement": crumbs },
+      ...(questions.length && page !== "faq" ? [{ "@type": "FAQPage", "@id": `${url}#faq`, "mainEntity": questions, "isPartOf": { "@id": `${url}#webpage` } }] : []),
+      ...(document?.cards ? [{ "@type": "ItemList", "@id": `${url}#articles`, "name": copy.heading, "itemListElement": document.cards.map((slug, index) => ({ "@type": "ListItem", "position": index + 1, "name": articleCatalog[slug].title, "url": `${origin}/blog/${slug}` })) }] : []),
       ...(pageSources(page).length ? [{ "@type": "ItemList", "@id": `${url}#sources`, "name": "Source directory", "itemListElement": pageSources(page).map((id, index) => ({ "@type": "ListItem", "position": index + 1, "name": sources[id].name, "url": sources[id].home })) }] : []),
     ],
   }

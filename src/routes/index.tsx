@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { focusSourcesAtom } from "~/atoms"
-import { Column } from "~/components/column"
+import { LazyColumn } from "~/components/column/lazy"
 
 export const Route = createFileRoute("/")({
   component: IndexComponent,
@@ -9,5 +9,5 @@ export const Route = createFileRoute("/")({
 function IndexComponent() {
   const focusSources = useAtomValue(focusSourcesAtom)
   const id = useMemo(() => focusSources.length ? "focus" : "hottest", [])
-  return <Column id={id} />
+  return <LazyColumn id={id} />
 }

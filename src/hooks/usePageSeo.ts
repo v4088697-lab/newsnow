@@ -2,10 +2,12 @@ import { useEffect } from "react"
 import { useLocation } from "@tanstack/react-router"
 import { canonicalPath, localizedPageCopy, pageRobots, pageSchema } from "@shared/seo"
 import type { SeoPage } from "@shared/seo"
-import { agentPaths, markdownPath } from "@shared/agent-content"
+import { agentPaths, markdownPath } from "@shared/agent-catalog"
+import type { PageDocument } from "@shared/content-catalog"
+import { readPageDocument } from "~/utils/page-document"
 import { useLocale } from "~/i18n"
 
-export function usePageSeo(column: SeoPage) {
+export function usePageSeo(column: SeoPage, content?: PageDocument) {
   const { pathname } = useLocation()
   const page = pathname === "/" ? "home" : column
   const { locale } = useLocale()
@@ -49,7 +51,7 @@ export function usePageSeo(column: SeoPage) {
       if (!ogUrl.isConnected) document.head.append(ogUrl)
       const schema = document.querySelector<HTMLScriptElement>("script[type='application/ld+json']") ?? document.createElement("script")
       schema.type = "application/ld+json"
-      const data = pageSchema(page, origin, locale)
+      const data = pageSchema(page, origin, locale, content ?? readPageDocument(page))
       const pageNode = data["@graph"].find(node => node["@id"] === `${url}#webpage`)
       if (pageNode) {
         pageNode.name = copy.title
@@ -58,6 +60,6 @@ export function usePageSeo(column: SeoPage) {
       schema.textContent = JSON.stringify(data)
       if (!schema.isConnected) document.head.append(schema)
     }
-  }, [page, locale])
+  }, [page, locale, content])
   return page
 }
