@@ -1,4 +1,50 @@
-# Dependency security updates — latest check 2026-11-28
+# Dependency security updates — latest check 2026-12-01
+
+## 2026-12-01: cross-spawn, flatted, pnpm, Seroval and glob
+
+The screenshot's six findings cover four packages. The declared package
+manager and installed pnpm dependency are both upgraded, and exact overrides
+ensure the transitive packages resolve to the patched versions on every path.
+A complete audit also found a glob advisory, addressed in the same update.
+
+| Package | Previous version | Locked version | Official advisory |
+| --- | --- | --- | --- |
+| cross-spawn | 7.0.6 | 7.1.0 | [CVE-2026-137199 / GHSA-ghv9-86vm-4v8m](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-ghv9-86vm-4v8m) |
+| flatted | 3.4.4 | 3.5.0 | [GHSA-362p-2g6x-jgj9](https://github.com/WebReflection/flatted/security/advisories/GHSA-362p-2g6x-jgj9), [GHSA-2pmx-fqfh-7m9p](https://github.com/WebReflection/flatted/security/advisories/GHSA-2pmx-fqfh-7m9p), [GHSA-rpvg-j7px-h4mj](https://github.com/WebReflection/flatted/security/advisories/GHSA-rpvg-j7px-h4mj) |
+| pnpm | 11.28.1 | 11.28.5 | [GHSA-vhr2-359g-qgjm](https://github.com/pnpm/pnpm/security/advisories/GHSA-vhr2-359g-qgjm) |
+| seroval | 1.8.2 | 1.8.3 | [GHSA-chjq-wh76-r4v4](https://github.com/lxsmnsyc/seroval/security/advisories/GHSA-chjq-wh76-r4v4) |
+| glob | 14.0.2 | 14.0.6 | [CVE-2026-137196 / GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) |
+
+The Windows command-spawning fix covers batch files outside node_modules/.bin,
+including forwarded arguments, expansion of percent-delimited environment
+variables and rejection of line breaks. flatted no longer uses a recursive
+JSON.parse reviver and correctly handles a null reference. Seroval rejects
+iterator factories under ordinary string keys, preventing attacker-created
+thenables from hanging consumers. glob limits amplified ignore patterns.
+pnpm verifies tarball URL binding inside variations resolutions.
+
+The five exact releases were resolved from the official npm registry. No
+unrelated major upgrade was made. Earlier overrides, all four compatibility
+patches and dependency build approvals remain unchanged. pnpm added a narrow
+release-age exception for the vendor-verified seroval@1.8.3 security release;
+only that exact version is excluded, and global release-age and trust policies
+were not disabled. No advisory is suppressed.
+
+A frozen-lockfile install succeeds with pnpm 11.28.5 and Node.js 24. All 291
+tests pass. Four additional regressions exercise actual Windows batch argument
+round trips with harmless metacharacters, deeply nested JSON plus null/cyclic
+values, rejected iterator factories under then/toJSON/toString/valueOf while
+normal iterables still round-trip, and bounded amplified glob ignore patterns.
+Both the full and production dependency audits report zero advisories as of
+2026-12-01. These dated dependency checks do not certify the absence of all
+possible vulnerabilities. Type checks, lint, the Node production build and the
+production SEO/agent HTTP checks also pass. The running CNN API returns HTTP
+200 with 30 items. This update does not change application UI or source logic.
+
+Deploy package.json, pnpm-workspace.yaml, pnpm-lock.yaml and patches together.
+Use pnpm 11.28.5 for installation as well as the existing Node 24 environment,
+then trigger a fresh Hostinger deployment and repeat its security scan. A local
+patch and GitHub push do not confirm that the hosted application was updated.
 
 ## 2026-11-28: Vue Shared, pnpm, Seroval, Forge and XML parser
 
@@ -199,7 +245,7 @@ before adding configuration containing such values.
 
 ## Validation
 
-Use the declared package manager, **pnpm 11.28.1**, and Node.js 24. The security
+Use the declared package manager, **pnpm 11.28.5**, and Node.js 24. The security
 overrides and patches now live in `pnpm-workspace.yaml`, where pnpm 11 reads
 them. Do not use the historical pnpm 10 setup to regenerate the migrated
 lockfile or omit the workspace file during deployment.
